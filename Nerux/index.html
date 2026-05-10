@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus One | Pro Dashboard</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent: #38bdf8;
+            --danger: #ef4444;
+            --text: #f1f5f9;
+            --border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: radial-gradient(circle at top left, #1e1b4b, #0f172a);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        aside {
+            width: 260px;
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border-right: 1px solid var(--border);
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+        }
+
+        main { flex: 1; padding: 2rem; overflow-y: auto; }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1.5rem;
+            margin-top: 2rem;
+        }
+
+        .column {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 12px;
+            padding: 1rem;
+            min-height: 500px;
+            border: 1px solid var(--border);
+            transition: background 0.3s;
+        }
+
+        .column.drag-over { background: rgba(56, 189, 248, 0.1); border-color: var(--accent); }
+
+        .card {
+            background: var(--card-bg);
+            padding: 1rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            cursor: grab;
+            border-left: 4px solid var(--accent);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .btn-del {
+            background: none;
+            border: none;
+            color: var(--danger);
+            cursor: pointer;
+            font-weight: bold;
+            opacity: 0.5;
+        }
+
+        .btn-del:hover { opacity: 1; }
+
+        .add-task-btn {
+            background: var(--accent);
+            border: none;
+            padding: 0.8rem 1.5rem;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .add-task-btn:hover { transform: scale(1.05); }
+    </style>
+</head>
+<body>
+
+    <aside>
+        <h2>Labika L</h2>
+        <p style="opacity: 0.6; font-size: 0.8rem;">V2.0 Advanced Build</p>
+        <div style="margin-top: 2rem;">
+            <p>Total Tasks: <strong id="count">0</strong></p>
+            <p>Status: <span style="color: #22c55e">Sync Active</span></p>
+        </div>
+    </aside>
+
+    <main>
+        <header style="display: flex; justify-content: space-between; align-items: center;">
+            <h1>Project Workspace</h1>
+            <button class="add-task-btn" onclick="nexus.addTask()">+ New Task</button>
+        </header>
+
+        <div class="board">
+            <div class="column" id="todo"><h3>Backlog</h3><div class="list"></div></div>
+            <div class="column" id="doing"><h3>In Progress</h3><div class="list"></div></div>
+            <div class="column" id="done"><h3>Released</h3><div class="list"></div></div>
+        </div>
+    </main>
+
+    <script>
+        class NexusCore {
+            constructor() {
+                // Load data or set defaults
+                this.state = JSON.parse(localStorage.getItem('nexus_v2')) || {
+                    tasks: [
+                        { id: 1, title: 'Learn Advanced JS', status: 'done' },
+                        { id: 2, title: 'Build Project Engine', status: 'doing' }
+                    ]
+                };
+                this.init();
+            }
+
+            init() {
+                this.render();
+                this.setupEventListeners();
+            }
+
+            setupEventListeners() {
+                const cols = document.querySelectorAll('.column');
+                cols.forEach(col => {
+                    col.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        col.classList.add('drag-over');
+                    });
+                    col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+                    col.addEventListener('drop', (e) => {
+                        const id = e.dataTransfer.getData('text/plain');
+                        const task = this.state.tasks.find(t => t.id == id);
+                        if(task) {
+                            task.status = col.id;
+                            this.save();
+                        }
+                        col.classList.remove('drag-over');
+                    });
+                });
+            }
+
+            addTask() {
+                const val = prompt("Enter Task Name:");
+                if(!val) return;
+                this.state.tasks.push({ id: Date.now(), title: val, status: 'todo' });
+                this.save();
+            }
+
+            deleteTask(id) {
+                this.state.tasks = this.state.tasks.filter(t => t.id !== id);
+                this.save();
+            }
+
+            save() {
+                localStorage.setItem('nexus_v2', JSON.stringify(this.state));
+                this.render();
+            }
+
+            render() {
+                // Clear all lists
+                document.querySelectorAll('.list').forEach(l => l.innerHTML = '');
+                document.getElementById('count').innerText = this.state.tasks.length;
+
+                this.state.tasks.forEach(task => {
+                    const el = document.createElement('div');
+                    el.className = 'card';
+                    el.draggable = true;
+                    el.innerHTML = `
+                        <span>${task.title}</span>
+                        <button class="btn-del" onclick="nexus.deleteTask(${task.id})">✕</button>
+                    `;
+                    
+                    el.addEventListener('dragstart', (e) => {
+                        e.dataTransfer.setData('text/plain', task.id);
+                    });
+
+                    document.querySelector(`#${task.status} .list`).appendChild(el);
+                });
+            }
+        }
+
+        // Initialize the App
+        const nexus = new NexusCore();
+    </script>
+</body>
+</html>
